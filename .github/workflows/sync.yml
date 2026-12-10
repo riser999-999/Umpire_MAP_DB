@@ -8,6 +8,9 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,3 +29,11 @@ jobs:
           BSM_API_KEY: ${{ secrets.BSM_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      # GitHub deaktiviert geplante Workflows nach 60 Tagen ohne Repo-Aktivitaet.
+      # Das erneute "Enable" ueber die API setzt diesen Zaehler zurueck.
+      - name: Keepalive (verhindert Deaktivierung wegen Inaktivitaet)
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sync.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
