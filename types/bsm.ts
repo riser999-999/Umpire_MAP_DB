@@ -1,1 +1,1 @@
-export type { Match, UmpireAssignment, LeagueGroup } from "../lib/bsm";
+export type { Match, Umpire } from "../lib/bsm";

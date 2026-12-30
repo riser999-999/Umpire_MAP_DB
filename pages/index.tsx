@@ -8,8 +8,6 @@ import SportFilter, { SportOption } from "../components/SportFilter";
 
 const MapView = dynamic(() => import("../components/MapView"), { ssr: false });
 
-type MatchWithLeague = Match & { leagueName: string; leagueId: string };
-
 function getDayKey(dateStr: string): string {
   return dayKey(parseDate(dateStr));
 }
@@ -39,7 +37,7 @@ function selectDefaultDay(days: string[]): string | null {
 }
 
 export default function HomePage() {
-  const [matches, setMatches] = useState<MatchWithLeague[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -51,7 +49,7 @@ export default function HomePage() {
         if (!r.ok) throw new Error("API error");
         return r.json();
       })
-      .then((data: MatchWithLeague[]) => {
+      .then((data: Match[]) => {
         setMatches(data);
         setLoading(false);
 
@@ -79,8 +77,13 @@ export default function HomePage() {
   // als Basis verwendet, damit Tagesliste, Zaehler und Karte konsistent sind.
   const filteredMatches = useMemo(() => {
     if (sportFilter === "all") return matches;
-    return matches.filter((m) => (m.league?.sport || "").toLowerCase().includes(sportFilter));
+    return matches.filter((m) => m.league.sport === sportFilter);
   }, [matches, sportFilter]);
+
+  const seasons = useMemo(
+    () => Array.from(new Set(matches.map((m) => m.season))).sort().join("/"),
+    [matches]
+  );
 
   // Sorted unique days (representative time per day key) and match counts,
   // computed in a single pass over `filteredMatches` and only recomputed when
@@ -137,11 +140,11 @@ export default function HomePage() {
             ⚾🥎 BASEBALL UND SOFTBALL MAP
           </h1>
           <p style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-            Spielorte Saison 2026
+            Spielorte{seasons && ` Saison ${seasons}`}
           </p>
           <div style={{ display: "flex", gap: "14px", marginTop: "8px", flexWrap: "wrap" }}>
             {[
-              { color: "#2563eb", label: "1./2. Bundesliga, Interleague, Playoffs, Wildcard" },
+              { color: "#2563eb", label: "1./2. Baseball-Bundesliga" },
               { color: "#16a34a", label: "Andere Ligen" },
               { color: "#eab308", label: "Softball" },
             ].map((item) => (

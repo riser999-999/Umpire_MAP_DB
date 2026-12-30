@@ -1,17 +1,19 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createClient } from "@supabase/supabase-js";
+import type { Match } from "../../lib/bsm";
 
+// Datenbank "Ump_Map". Sie gleicht sich selbst mit BSM ab, hier wird nur gelesen.
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! // Anon-Key, read-only dank RLS-Policy
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! // Publishable/Anon Key, read-only dank RLS-Policy
 );
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  // Supabase/PostgREST liefert standardmaessig maximal 1000 Zeilen pro
-  // Request zurueck. Bei "alle Ligen/Klassen" gibt es deutlich mehr Spiele,
-  // daher wird hier seitenweise (in 1000er-Bloecken) alles zusammengeholt.
+  // Supabase/PostgREST liefert maximal 1000 Zeilen pro Request, daher
+  // seitenweise laden. Die id als zweites Sortierkriterium haelt die
+  // Reihenfolge stabil, sonst koennten an Seitengrenzen Spiele fehlen.
   const PAGE_SIZE = 1000;
-  const allRows: any[] = [];
+  const matches: Match[] = [];
   let from = 0;
 
   while (true) {
@@ -19,54 +21,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .from("matches")
       .select(`
         id,
-        match_id,
-        time,
+        match_id:match_no,
+        season,
+        time:starts_at,
         state,
         human_state,
         home_runs,
         away_runs,
-        home_team_name,
-        away_team_name,
-        umpire_assignments,
-        leagueId:league_id,
-        leagueName:league_name,
-        leagueSport:league_sport,
-        leagueInfo:leagues(name, acronym, classification, sport),
-        field:venues(name, street, postal_code, city, lat, lng)
+        home_team_name:home_team,
+        away_team_name:away_team,
+        umpires,
+        league:leagues(name, acronym, sport, category),
+        field:fields(name, street, postal_code, city, lat, lng)
       `)
-      .order("time", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
+      .order("starts_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1)
+      .returns<Match[]>();
 
     if (error) {
       console.error(error);
       return res.status(500).json({ error: "Fehler beim Laden der Spiele" });
     }
 
-    allRows.push(...(data ?? []));
+    matches.push(...(data ?? []));
     if (!data || data.length < PAGE_SIZE) break;
     from += PAGE_SIZE;
   }
 
-  // Supabase liefert 1:1-Relationen als Array zurueck - hier normalisieren,
-  // damit die Struktur exakt dem urspruenglichen Match-Interface entspricht
-  // (match.league.acronym, match.field.lat, etc.), so bleibt MatchPopup.tsx
-  // unveraendert kompatibel.
-  const normalized = allRows.map((m: any) => {
-    const leagueInfo = Array.isArray(m.leagueInfo) ? m.leagueInfo[0] : m.leagueInfo;
-    const field = Array.isArray(m.field) ? m.field[0] ?? null : m.field;
-    const { leagueInfo: _drop, ...rest } = m;
-    return {
-      ...rest,
-      field,
-      league: {
-        name: leagueInfo?.name ?? m.leagueName,
-        acronym: leagueInfo?.acronym ?? "",
-        classification: leagueInfo?.classification ?? "",
-        sport: leagueInfo?.sport ?? m.leagueSport ?? "",
-      },
-    };
-  });
-
   res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=300");
-  res.status(200).json(normalized);
+  res.status(200).json(matches);
 }

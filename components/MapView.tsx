@@ -13,19 +13,9 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "/leaflet/marker-shadow.png",
 });
 
-// Klassifikationen, die als "oberste Baseball-Klasse" gelten (blauer Pin).
-// Alles andere Baseball = gruen, jedes Softball-Spiel = gelb (unabhaengig
-// von der Klasse), da Softball farblich klar von Baseball unterscheidbar
-// sein soll.
-const TOP_TIER_KEYWORDS = [
-  "1. bundesliga",
-  "2. bundesliga",
-  "dbl interleague",
-  "dbl wild card race",
-  "playoffs",
-  "playdowns",
-];
-
+// Blau = Baseball-Bundesligen (Kategorie "top" in der Datenbank), gruen =
+// alles andere Baseball, gelb = jedes Softball-Spiel unabhaengig von der
+// Klasse, damit Softball farblich klar von Baseball unterscheidbar ist.
 const PIN_COLORS = {
   blue: "#2563eb",
   green: "#16a34a",
@@ -35,12 +25,8 @@ const PIN_COLORS = {
 type PinColorKey = keyof typeof PIN_COLORS;
 
 function matchColorKey(match: Match): PinColorKey {
-  const sport = (match.league?.sport || "").toLowerCase();
-  if (sport.includes("softball")) return "yellow";
-
-  const classification = (match.league?.classification || "").toLowerCase();
-  const isTopTier = TOP_TIER_KEYWORDS.some((k) => classification.includes(k));
-  return isTopTier ? "blue" : "green";
+  if (match.league.sport === "softball") return "yellow";
+  return match.league.category === "top" ? "blue" : "green";
 }
 
 // Bei mehreren Spielen unterschiedlicher Ligen/Sportarten am selben Feld
@@ -75,14 +61,19 @@ function coloredPinIcon(colorKey: PinColorKey): L.DivIcon {
   return icon;
 }
 
+function formatAddress({ street, postal_code, city }: NonNullable<Match["field"]>): string {
+  const place = [postal_code, city].filter(Boolean).join(" ");
+  return [street, place].filter(Boolean).join(", ");
+}
+
 interface FieldGroup {
   fieldKey: string;
   field: NonNullable<Match["field"]>;
-  matches: (Match & { leagueName: string; leagueId: string })[];
+  matches: Match[];
 }
 
 interface Props {
-  matches: (Match & { leagueName: string; leagueId: string })[];
+  matches: Match[];
   selectedDay: string;
 }
 
@@ -117,7 +108,7 @@ export default function MapView({ matches, selectedDay }: Props) {
   // Group all matches by day key once; only recomputed when `matches` changes,
   // not on every day switch.
   const matchesByDay = useMemo(() => {
-    const map = new Map<string, (Match & { leagueName: string; leagueId: string })[]>();
+    const map = new Map<string, Match[]>();
     for (const m of matches) {
       const key = dayKey(parseDate(m.time));
       const list = map.get(key);
@@ -159,8 +150,8 @@ export default function MapView({ matches, selectedDay }: Props) {
     for (const { group, lat, lng } of coords) {
       const popupHtml = renderToStaticMarkup(
         <MatchPopup
-          fieldName={group.field.name}
-          fieldAddress={`${group.field.street}, ${group.field.postal_code} ${group.field.city}`}
+          fieldName={group.field.name ?? "Unbekannter Platz"}
+          fieldAddress={formatAddress(group.field)}
           matches={group.matches}
         />
       );

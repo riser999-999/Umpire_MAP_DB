@@ -1,11 +1,11 @@
 import React from "react";
-import { formatTime, positionLabel } from "../lib/bsm";
+import { formatTime } from "../lib/bsm";
 import type { Match } from "../lib/bsm";
 
 interface Props {
   fieldName: string;
   fieldAddress: string;
-  matches: (Match & { leagueName: string; leagueId: string })[];
+  matches: Match[];
 }
 
 function stateColor(state: string): string {
@@ -93,15 +93,13 @@ export default function MatchPopup({ fieldName, fieldAddress, matches }: Props) 
             </span>
           </div>
 
-          {match.umpire_assignments && match.umpire_assignments.length > 0 && (
+          {match.umpires.length > 0 && (
             <div style={{ borderTop: "1px solid #334155", paddingTop: "6px" }}>
-              {match.umpire_assignments.map((ua, i) => (
+              {match.umpires.map((umpire, i) => (
                 <div key={i} style={{ fontSize: "11px", color: "#94a3b8", lineHeight: "1.6" }}>
-                  <span style={{ color: "#64748b" }}>{positionLabel(ua.assignment_type)}:</span>{" "}
-                  {ua.license.person.first_name} {ua.license.person.last_name.charAt(0)}.
-                  {ua.crew_chief && (
-                    <span style={{ marginLeft: "4px", color: "#fbbf24", fontSize: "10px" }}>CC</span>
-                  )}
+                  <span style={{ color: "#64748b" }}>Umpire:</span>{" "}
+                  {umpire.name}
+                  {umpire.level && ` (${umpire.level})`}
                 </div>
               ))}
             </div>
